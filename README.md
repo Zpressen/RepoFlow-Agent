@@ -1,56 +1,29 @@
-# DevFlow AI
+# RepoFlow-Agent
 
-DevFlow AI 是一个面向 GitHub PR / Issue 研发协作的全栈 AI Agent 项目。系统会连接仓库数据，分析 Issue、PR diff、CI 日志、项目知识库和本地工作区代码，并返回结构化建议与安全的操作草稿。
+RepoFlow-Agent 是一个面向 GitHub Issue / PR / CI 研发协作的全栈多 Agent 系统。系统会连接并同步仓库数据，结合本地工作区代码、项目知识库与长期记忆进行分析，返回结构化结论、溯源证据与安全的操作草稿。
 
 ## 核心能力
 
-- 连接并同步 GitHub 仓库中的 Issue、Pull Request、PR 文件、Review 评论、Workflow Run、Job 和日志。
-- Issue 分析：分类、优先级、复杂度、推荐负责人、重复候选和行动项。
-- PR 审查：摘要、关键变更、风险点、检查清单、测试建议和需要重点关注的文件。
-- CI 排障：失败类型、可能原因、排查步骤和相关上下文。
-- Agent 对话：`ChatAgent` 使用原生工具调用，串联工作区、记忆、RAG、Issue、PR、CI、周报和安全工具。
-- 多 Agent 工作流审查：`WorkflowOrchestrator` 构建 Planner -> 专用 Agent -> Observer -> Synthesis 的闭环，用于 PR 就绪度、阻塞项、优先级和跨领域工程决策。
-- Skill Runtime：按用户显式指定或触发条件选择 `SKILL.md`，只向当前任务加载完整指令与受限资源；显式 Skill 校验允许工具，多 Agent 中的专用 Agent 分别加载自己的 Skill，并把版本、激活原因、指令摘要和执行校验写入 trace。
-- 工作区代码工具：安全地列出文件、读取文件和搜索本地代码。
-- RAG 聚焦 Issue 描述、PR 说明与 Review 评论、失败 CI 日志、项目文档、上传知识和已批准的长期记忆；当前代码走工作区/词法检索，团队与实时状态走结构化查询。
-- 生成工程周报。
-- 基础 Eval 覆盖 Issue 分类、PR 覆盖度、RAG 命中率、工具 schema 就绪度和结构化输出校验。
-
-## 多 Agent 模型链路
-
-配置 `LLM_API_KEY`、`LLM_BASE_URL` 和 `LLM_MODEL` 后，初始 Planner 使用模型，Observer 按需做局部语义复核；综合与重规划默认优先采用规则。默认复用 DeepSeek 配置。不要把真实密钥写入源码、测试或发布包。
-
-- Planner 根据用户目标提出结构化任务选择、依赖和补充验收条件，能处理否定和条件表达；服务端校验允许的任务类型、目标可用性、依赖缺失、重复和循环，再绑定当前仓库的 claim。原关键词规划仅作为明确标记的降级路径。
-- 有限 replan 先按规则补齐明确缺口，只允许追加新任务，保留已确认任务与 claim，成功任务不重跑。默认不调用模型；显式开启 `WORKFLOW_REPLAN_MODEL_ENABLED` 后，仅规则没有追加任务时尝试模型补充。重规划仍默认最多一次、上限两次。
-- Observer 先检查硬门禁、任务覆盖、证据缺口与人工确认。规则已发现问题时不再追加模型调用；否则比较已提供事实的具体矛盾，不做无来源的外部真实性审计。每个模型 finding 必须引用两个不同事实及可逐字校验的原文，不能因引用只有定位信息、可选输出为空或证据数不等于引用数就告警。
-- Observer 独立等待上限默认 20 秒、输出上限 1800 tokens；官方 DeepSeek 接口使用非思考模式，其他兼容接口不发送 DeepSeek 专有参数。模型不可用记录在 `model_review`，要求人工复核，不伪装成业务冲突，也不伪装成已完成语义检查。原文引用校验不等于逻辑正确性证明，置信度也不是校准概率。
-- Synthesis 默认以规则保留决策、完整摘要、finding 及五段报告，不额外调用模型。显式开启 `WORKFLOW_SYNTHESIS_MODEL_ENABLED` 才增加受引用和决策代码约束的模型叙述；任何模式都不能授权合并、发布或外部写入。
-- Orchestrator 仍由程序按依赖调度，负责并发、超时、结果收集和重规划次数，不使用模型决定执行机制。
-
-处理来源区分 `llm`（有效模型输出）、`rules`（按策略使用规则，非故障）和 `rules_fallback`（模型失败或不可用）。有意使用规则不会增加 `model_fallback_count`；初始规划与最后重规划的模式分别保存，避免把规则重规划误称为初始规划未用模型。
-
-在 `backend` 目录运行离线回归：
-
-```bash
-python -m pytest app/tests/test_workflow_models.py app/tests/test_workflow_orchestrator.py -q
-```
-
-真实模型测试使用隔离的测试数据，不连接真实 GitHub 仓库、不执行外部写操作，但会产生模型费用。配置自己的 `LLM_*`，并显式设置 `DEVFLOW_RUN_LIVE_LLM=1` 后运行：
-
-```bash
-python -m pytest app/tests/test_workflow_live_models.py -v
-```
-
-这些测试覆盖自然语言规划、语义冲突、规则重规划，以及模型 Planner、真实 PR/CI 分析和规则综合的完整链路。离线 `test_workflow_policy.py` 另覆盖默认策略、引用伪造、超时取消、字段契约与故障时人工复核。它们不等于对任意自然语言或生产仓库的正确性保证。
+- 连接并同步 GitHub 仓库中的 Issue、Pull Request、PR 文件、Review 评论、Workflow Run、Job 与日志。
+- **Issue 分析**：自动分类、优先级与复杂度评估、推荐负责人、重复候选识别与行动项拆解。
+- **PR 审查**：变更摘要、关键改动、风险点、检查清单、测试建议和重点审查文件。
+- **CI 排障**：失败类型识别、根因推测、排查步骤与相关上下文关联。
+- **Agent 对话**：`ChatAgent` 通过原生工具调用串联工作区、记忆、RAG、Issue、PR、CI、周报与安全工具。
+- **多 Agent 工作流编排**：`WorkflowOrchestrator` 构建 Planner -> 专用 Agent -> Observer -> Synthesis 闭环，支持 PR 就绪度评估、阻塞项识别、优先级判断与跨领域决策。
+- **Skill Runtime**：按显式指定或触发条件加载 `SKILL.md` 及受限资源；校验允许工具，各专用 Agent 独立加载 Skill 并把版本、激活原因、指令摘要和执行校验写入 trace。
+- **工作区代码工具**：安全地列出文件、读取文件与搜索本地代码。
+- **混合 RAG 知识库**：聚焦 Issue 描述、PR 说明与 Review 评论、失败 CI 日志、项目文档、上传知识和已批准的长期记忆；当前源码优先走工作区/词法检索，团队与实时状态走结构化查询。
+- **工程周报与基础评测**：自动生成工程周报，提供基于 RAGAS 0.4 的固定回归评测与工具 schema / 结构化输出校验。
 
 ## 技术栈
 
-- 后端：Python、FastAPI、Pydantic、SQLAlchemy、PostgreSQL、Milvus、httpx、LangChain。
-- Agent 编排：原生工具调用 + 专用分析 Agent。
-- 前端：Next.js、TypeScript、Tailwind CSS、React Query。
-- 基础设施：Docker Compose 与 `.env` 配置。
+- **后端**：Python、FastAPI、Pydantic、SQLAlchemy、PostgreSQL (`pgvector`)、Milvus、httpx、LangChain / LangGraph、RAGAS
+- **Agent 编排**：原生工具调用 + 专用分析 Agent + Skill Runtime
+- **前端**：Next.js 15、TypeScript、Tailwind CSS、React Query
+- **模型与向量**：OpenAI 兼容 LLM API（如 DeepSeek `deepseek-flash` / `DeepSeek-V4.1-Flash`），本地 `Qwen/Qwen3-Embedding-0.6B` 或百炼 `text-embedding-v4` + `qwen3-rerank`
+- **基础设施**：Docker Compose 与 `.env` 配置
 
-## 架构
+## 架构概览
 
 ```mermaid
 flowchart TD
@@ -74,18 +47,59 @@ flowchart TD
     Conv --> Skills["Skill 注册中心"]
 ```
 
+## 项目结构
+
+```text
+RepoFlow-Agent/
+├── backend/            # FastAPI 后端、Agent 编排、RAG、Skill Runtime 与测试
+├── frontend/           # Next.js 15 前端工作台
+├── docs/               # 架构、API 文档与固定 RAG 评测集数据
+├── scripts/            # 初始化、数据导入、演示与同步脚本
+├── docker-compose.yml  # PostgreSQL (pgvector)、etcd、MinIO、Milvus
+└── .env.example        # 环境变量模板
+```
+
 ## 快速开始
 
-```bash
-cp .env.example .env
-docker compose up -d postgres etcd minio milvus
+### 1. 克隆仓库并准备环境变量
 
+```bash
+git clone https://github.com/Zpressen/RepoFlow-Agent.git
+cd RepoFlow-Agent
+cp .env.example .env
+```
+
+按需在 `.env` 中配置：
+
+- `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`（默认兼容 DeepSeek；若使用 DeepSeek-V4.1-Flash，可将 `LLM_MODEL` 和 `RAGAS_JUDGE_MODEL` 设为 `deepseek-flash`，上下文窗口 `1M` / 最大输出 `384K`）
+- `GITHUB_TOKEN`（用于同步 GitHub 仓库 Issue / PR / CI 数据）
+- `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL`（默认本地 `Qwen/Qwen3-Embedding-0.6B`；DeepSeek 官方 API 不提供 Embedding 或 Rerank 接口）
+
+### 2. 启动基础设施
+
+```bash
+docker compose up -d postgres etcd minio milvus
+```
+
+### 3. 启动后端
+
+```bash
 cd backend
-python -m venv .venv
-.venv\Scripts\activate
+python3 -m venv .venv
+
+# Linux / macOS
+source .venv/bin/activate
+# Windows (PowerShell)
+# .venv\Scripts\Activate.ps1
+
 pip install -r requirements.txt
+# 如使用默认本地 Qwen Embedding，请一并安装：
+# pip install -r requirements-local-embedding.txt
+
 uvicorn app.main:app --reload
 ```
+
+### 4. 启动前端
 
 另开一个终端：
 
@@ -95,11 +109,40 @@ npm install
 npm run dev
 ```
 
-默认地址：
+默认访问地址：
 
+- 前端：http://localhost:3000
 - 后端：http://localhost:8000
 - API 文档：http://localhost:8000/docs
-- 前端：http://localhost:3000
+
+> 若本地 `3000` 端口已被占用，可在 `frontend/` 下运行 `npm run dev -- -p 3001`；若修改了后端端口（例如 `--port 8001`），请同步更新 `.env` 与 `frontend/.env.local` 中的 `NEXT_PUBLIC_API_BASE_URL`。
+
+## 多 Agent 模型链路
+
+配置 `LLM_API_KEY`、`LLM_BASE_URL` 和 `LLM_MODEL` 后，初始 Planner 使用模型，Observer 按需做局部语义复核；综合与重规划默认优先采用规则。不要把真实密钥写入源码、测试或发布包。
+
+- Planner 根据用户目标提出结构化任务选择、依赖和补充验收条件，能处理否定和条件表达；服务端校验允许的任务类型、目标可用性、依赖缺失、重复和循环，再绑定当前仓库的 claim。原关键词规划仅作为明确标记的降级路径。
+- 有限 replan 先按规则补齐明确缺口，只允许追加新任务，保留已确认任务与 claim，成功任务不重跑。默认不调用模型；显式开启 `WORKFLOW_REPLAN_MODEL_ENABLED` 后，仅规则没有追加任务时尝试模型补充。重规划仍默认最多一次、上限两次。
+- Observer 先检查硬门禁、任务覆盖、证据缺口与人工确认。规则已发现问题时不再追加模型调用；否则比较已提供事实的具体矛盾，不做无来源的外部真实性审计。每个模型 finding 必须引用两个不同事实及可逐字校验的原文，不能因引用只有定位信息、可选输出为空或证据数不等于引用数就告警。
+- Observer 独立等待上限默认 20 秒、输出上限 1800 tokens；官方 DeepSeek 接口使用非思考模式，其他兼容接口不发送 DeepSeek 专有参数。模型不可用记录在 `model_review`，要求人工复核，不伪装成业务冲突，也不伪装成已完成语义检查。原文引用校验不等于逻辑正确性证明，置信度也不是校准概率。
+- Synthesis 默认以规则保留决策、完整摘要、finding 及五段报告，不额外调用模型。显式开启 `WORKFLOW_SYNTHESIS_MODEL_ENABLED` 才增加受引用和决策代码约束的模型叙述；任何模式都不能授权合并、发布或外部写入。
+- Orchestrator 仍由程序按依赖调度，负责并发、超时、结果收集和重规划次数，不使用模型决定执行机制。
+
+处理来源区分 `llm`（有效模型输出）、`rules`（按策略使用规则，非故障）和 `rules_fallback`（模型失败或不可用）。有意使用规则不会增加 `model_fallback_count`；初始规划与最后重规划的模式分别保存，避免把规则重规划误称为初始规划未用模型。
+
+在 `backend` 目录运行离线回归：
+
+```bash
+python -m pytest app/tests/test_workflow_models.py app/tests/test_workflow_orchestrator.py -q
+```
+
+真实模型测试使用隔离的测试数据，不连接真实 GitHub 仓库、不执行外部写操作，但会产生模型费用。配置自己的 `LLM_*`，并显式设置 `DEVFLOW_RUN_LIVE_LLM=1` 后运行：
+
+```bash
+python -m pytest app/tests/test_workflow_live_models.py -v
+```
+
+这些测试覆盖自然语言规划、语义冲突、规则重规划，以及模型 Planner、真实 PR/CI 分析和规则综合的完整链路。离线 `test_workflow_policy.py` 另覆盖默认策略、引用伪造、超时取消、字段契约与故障时人工复核。它们不等于对任意自然语言或生产仓库的正确性保证。
 
 ## 仓库同步范围与状态
 
@@ -125,7 +168,7 @@ npm run dev
 
 ## RAG 知识问答系统
 
-项目内置了与第 7.1 节流程一一对应的完整 RAG 系统：知识库创建向导、文档解析、段落感知切片、Embedding、向量/关键词混合检索、重排、召回测试、问答工作室、上下文组装、基于证据生成和编号引用。支持 TXT、Markdown、PDF、DOCX、JSON、CSV 与日志文件；重复文件会按 SHA-256 跳过。
+项目内置了完整的 RAG 知识问答链路：知识库创建向导、文档解析、段落感知切片、Embedding、向量/关键词混合检索、重排、召回测试、问答工作室、上下文组装、基于证据生成和编号引用。支持 TXT、Markdown、PDF、DOCX、JSON、CSV 与日志文件；重复文件会按 SHA-256 跳过。
 
 对话链路采用混合 RAG：`ContextAssembler` 会在调用 ChatAgent 前按原始问题检索并注入证据；进入推理循环后，模型仍可把 `rag.search_similar_documents` 当作工具，改写查询、连续补查不同资料，并根据多次工具结果交叉验证答案。
 
@@ -159,11 +202,11 @@ POST /api/rag/{repo_id}/reindex
 
 ## ChatAgent RAGAS 评测
 
-完整源码包已附带第 15.2 节的 5 条固定评测题和 4 份配套知识文档，不需要另找第 15 章下载包。先在解压后的 `DevFlow-AI` 根目录运行 `python scripts/prepare_eval_data.py --check` 核对文件；后端就绪后，使用后端虚拟环境的 Python 运行 `scripts/prepare_eval_data.py --demo-repo` 导入知识并确认套件 `ready=true`。已有仓库可以改用 `--repo-id <仓库UUID>`。安装、导入、运行和失败排查的完整步骤见 [固定评测集操作说明](docs/datas/README.md)。
+仓库内置了 5 条固定评测题和 4 份配套知识文档。先在项目根目录运行 `python scripts/prepare_eval_data.py --check` 核对文件；后端就绪后，使用后端虚拟环境的 Python 运行 `scripts/prepare_eval_data.py --demo-repo` 导入知识并确认套件 `ready=true`。已有仓库可以改用 `--repo-id <仓库UUID>`。安装、导入、运行和失败排查的完整步骤见 [固定评测集操作说明](docs/datas/README.md)。
 
-启动主应用后打开 `http://127.0.0.1:3000/evals`，选择仓库、固定评测集和 Top-K，再点击“运行固定 RAGAS 评测”。评测会在隔离会话中真实运行生产 ChatAgent 和工具集，收集预检索与 Agent 二次检索证据，然后使用 Ragas 0.4 Collections API 计算 Context Precision、Context Recall、Faithfulness、Answer Relevancy 和 Agent Goal Accuracy。结果会保存评测集 Hash、阈值、逐题工具轨迹、检索证据、硬规则与失败诊断，便于对同一基线做回归。
+启动主应用后打开 `/evals` 页面（默认 `http://127.0.0.1:3000/evals`），选择仓库、固定评测集和 Top-K，再点击“运行固定 RAGAS 评测”。评测会在隔离会话中真实运行生产 ChatAgent 和工具集，收集预检索与 Agent 二次检索证据，然后使用 Ragas 0.4 Collections API 计算 Context Precision、Context Recall、Faithfulness、Answer Relevancy 和 Agent Goal Accuracy。结果会保存评测集 Hash、阈值、逐题工具轨迹、检索证据、硬规则与失败诊断，便于对同一基线做回归。
 
-默认 Judge 复用 `LLM_API_KEY`、`LLM_BASE_URL` 和 `LLM_MODEL`；也可以通过 `.env` 中的 `RAGAS_JUDGE_API_KEY`、`RAGAS_JUDGE_BASE_URL`、`RAGAS_JUDGE_MODEL` 单独配置。课程固定基线位于 `docs/datas/evals/rag_cases.json`，套件列表和加载器会检查用例引用的文档是否已进入当前仓库知识库。它不是外部盲测集；新包附带的题目是针对当前代码整理的回归版本：
+默认 Judge 复用 `LLM_API_KEY`、`LLM_BASE_URL` 和 `LLM_MODEL`；也可以通过 `.env` 中的 `RAGAS_JUDGE_API_KEY`、`RAGAS_JUDGE_BASE_URL`、`RAGAS_JUDGE_MODEL` 单独配置。固定基线位于 `docs/datas/evals/rag_cases.json`，套件列表和加载器会检查用例引用的文档是否已进入当前仓库知识库（这些题目是针对当前代码整理的回归版本，并非外部盲测集）：
 
 ```http
 POST /api/evals/rag/run
